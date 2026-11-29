@@ -1,4 +1,5 @@
 from __future__ import annotations
+import uuid
 
 
 """
@@ -229,45 +230,32 @@ def health() -> dict[str, Any]:
 
 
 
+
 @app.post("/predict")
 def predict(req: PredictRequest) -> dict[str, Any]:
     """
     Endpoint de prédiction de churn.
 
-
-    Reçoit les features d’un client, applique le modèle courant et retourne :
-    - la prédiction binaire (0 = reste, 1 = churn),
-    - la probabilité de churn,
-    - la latence d'inférence en millisecondes,
-    - le nom du modèle utilisé,
-    - l'identifiant de requête (s'il est fourni).
-
-
-    Paramètres
-    ----------
-    req : PredictRequest
-        Données d'entrée validées par Pydantic.
-
-
-    Retour
-    ------
-    dict
-        Résultat de la prédiction et métadonnées associées.
-
-
-    Exceptions
-    ----------
-    HTTPException
-        - 500 si le modèle ne peut pas être chargé,
-        - 400 si une erreur survient lors de la prédiction.
+    Génère automatiquement un request_id si celui-ci
+    n'est pas fourni par le client.
     """
+
+    # 1. Gestion du request_id
+    request_id = req.request_id
+
+    if request_id is None or not request_id.strip():
+        request_id = str(uuid.uuid4())
+
+    # 2. Chargement du modèle
     try:
         model_name, model = load_model_if_needed()
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
 
-
-    # Normalisation minimale côté API (cohérente avec le prétraitement)
+    # 3. Normalisation des features
     features = {
         "tenure_months": req.tenure_months,
         "num_complaints": req.num_complaints,
@@ -276,24 +264,29 @@ def predict(req: PredictRequest) -> dict[str, Any]:
         "region": req.region.strip().upper(),
     }
 
-
     X_df = pd.DataFrame([features])
 
-
+    # 4. Prédiction et mesure de latence
     start = time.perf_counter()
+
     try:
         proba = float(model.predict_proba(X_df)[0][1])
-        pred = int(proba >= 0.5)  # seuil fixe 0.5 (peut être tuné)
+        pred = int(proba >= 0.5)
+
     except Exception as exc:
         raise HTTPException(
             status_code=400,
-            detail=f"Erreur de prédiction : {exc}",
+            detail={
+                "request_id": request_id,
+                "message": f"Erreur de prédiction : {exc}",
+            },
         ) from exc
+
     latency_ms = (time.perf_counter() - start) * 1000.0
 
-
+    # 5. Construction de la réponse
     out: dict[str, Any] = {
-        "request_id": req.request_id,
+        "request_id": request_id,
         "model_version": model_name,
         "prediction": pred,
         "probability": round(proba, 6),
@@ -302,6 +295,7 @@ def predict(req: PredictRequest) -> dict[str, Any]:
         "ts": int(time.time()),
     }
 
-
+    # 6. Journalisation
     log_prediction(out)
+
     return out
