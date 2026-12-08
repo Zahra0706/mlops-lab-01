@@ -120,6 +120,16 @@ http://127.0.0.1:8000/docs
 
 ## Projet académique
 
-**Lab 01 – MLOps Intermediate**
-
 Projet réalisé dans le cadre de la formation en ingénierie informatique, spécialité Big Data.
+
+## CI/CD Workflow – GitHub Actions
+
+This project includes an automated CI/CD pipeline using GitHub Actions.
+
+The workflow supports GitFlow branches and performs the following jobs:
+
+- **CI:** Checks the project and its dependencies.
+- **ML Validation:** Validates the Machine Learning model.
+- **CD:** Simulates the delivery process on the main branch after successful validation.
+
+The pipeline is designed to automate quality checks and ensure reliable model delivery.
